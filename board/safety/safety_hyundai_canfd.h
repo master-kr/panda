@@ -33,21 +33,18 @@ const SteeringLimits HYUNDAI_CANFD_ANGLE_LIMITS = {
 
 const CanMsg HYUNDAI_CANFD_HDA2_TX_MSGS[] = {
   {0x50, 0, 16},  // LKAS
-  {0xCB, 1, 24},  // LFA_ALT angle command
   {0x1CF, 1, 8},  // CRUISE_BUTTON
   {0x2A4, 0, 24}, // CAM_0x2A4
 };
 
 const CanMsg HYUNDAI_CANFD_HDA2_ALT_STEERING_TX_MSGS[] = {
   {0x110, 0, 32}, // LKAS_ALT
-  {0xCB, 1, 24},  // LFA_ALT angle command
   {0x1CF, 1, 8},  // CRUISE_BUTTON
   {0x362, 0, 32}, // CAM_0x362
 };
 
 const CanMsg HYUNDAI_CANFD_HDA2_LONG_TX_MSGS[] = {
   {0x50, 0, 16},  // LKAS
-  {0xCB, 1, 24},  // LFA_ALT angle command
   {0x1CF, 1, 8},  // CRUISE_BUTTON
   {0x2A4, 0, 24}, // CAM_0x2A4
   {0x51, 0, 32},  // ADRV_0x51
@@ -64,10 +61,25 @@ const CanMsg HYUNDAI_CANFD_HDA2_LONG_TX_MSGS[] = {
 
 const CanMsg HYUNDAI_CANFD_HDA1_TX_MSGS[] = {
   {0x12A, 0, 16}, // LFA
-  {0xCB, 0, 24},  // LFA_ALT angle command
   {0x1A0, 0, 32}, // CRUISE_INFO
   {0x1CF, 2, 8},  // CRUISE_BUTTON
   {0x1E0, 0, 16}, // LFAHDA_CLUSTER
+};
+
+const CanMsg HYUNDAI_CANFD_HDA2_ANGLE_TX_MSGS[] = {
+  {0x50, 0, 16}, {0xCB, 1, 24}, {0x1CF, 1, 8}, {0x2A4, 0, 24},
+};
+const CanMsg HYUNDAI_CANFD_HDA2_ALT_ANGLE_TX_MSGS[] = {
+  {0x110, 0, 32}, {0xCB, 1, 24}, {0x1CF, 1, 8}, {0x362, 0, 32},
+};
+const CanMsg HYUNDAI_CANFD_HDA2_LONG_ANGLE_TX_MSGS[] = {
+  {0x50, 0, 16}, {0xCB, 1, 24}, {0x1CF, 1, 8}, {0x2A4, 0, 24},
+  {0x51, 0, 32}, {0x730, 1, 8}, {0x12A, 1, 16}, {0x160, 1, 16},
+  {0x1E0, 1, 16}, {0x1A0, 1, 32}, {0x1EA, 1, 32}, {0x200, 1, 8},
+  {0x345, 1, 8}, {0x1DA, 1, 32},
+};
+const CanMsg HYUNDAI_CANFD_HDA1_ANGLE_TX_MSGS[] = {
+  {0x12A, 0, 16}, {0xCB, 0, 24}, {0x1A0, 0, 32}, {0x1CF, 2, 8}, {0x1E0, 0, 16},
 };
 
 
@@ -366,21 +378,34 @@ static safety_config hyundai_canfd_init(uint16_t param) {
   safety_config ret;
   if (hyundai_longitudinal) {
     if (hyundai_canfd_hda2) {
-      ret = BUILD_SAFETY_CFG(hyundai_canfd_hda2_long_rx_checks, HYUNDAI_CANFD_HDA2_LONG_TX_MSGS);
+      ret = hyundai_canfd_angle ? BUILD_SAFETY_CFG(hyundai_canfd_hda2_long_rx_checks, HYUNDAI_CANFD_HDA2_LONG_ANGLE_TX_MSGS) : \
+                                  BUILD_SAFETY_CFG(hyundai_canfd_hda2_long_rx_checks, HYUNDAI_CANFD_HDA2_LONG_TX_MSGS);
     } else {
-      ret = hyundai_canfd_alt_buttons ? BUILD_SAFETY_CFG(hyundai_canfd_long_alt_buttons_rx_checks, HYUNDAI_CANFD_HDA1_TX_MSGS) : \
-                                        BUILD_SAFETY_CFG(hyundai_canfd_long_rx_checks, HYUNDAI_CANFD_HDA1_TX_MSGS);
+      ret = hyundai_canfd_alt_buttons ? \
+              (hyundai_canfd_angle ? BUILD_SAFETY_CFG(hyundai_canfd_long_alt_buttons_rx_checks, HYUNDAI_CANFD_HDA1_ANGLE_TX_MSGS) : \
+                                      BUILD_SAFETY_CFG(hyundai_canfd_long_alt_buttons_rx_checks, HYUNDAI_CANFD_HDA1_TX_MSGS)) : \
+              (hyundai_canfd_angle ? BUILD_SAFETY_CFG(hyundai_canfd_long_rx_checks, HYUNDAI_CANFD_HDA1_ANGLE_TX_MSGS) : \
+                                      BUILD_SAFETY_CFG(hyundai_canfd_long_rx_checks, HYUNDAI_CANFD_HDA1_TX_MSGS));
     }
   } else {
     if (hyundai_canfd_hda2) {
-      ret = hyundai_canfd_hda2_alt_steering ? BUILD_SAFETY_CFG(hyundai_canfd_hda2_rx_checks, HYUNDAI_CANFD_HDA2_ALT_STEERING_TX_MSGS) : \
-                                              BUILD_SAFETY_CFG(hyundai_canfd_hda2_rx_checks, HYUNDAI_CANFD_HDA2_TX_MSGS);
+      ret = hyundai_canfd_hda2_alt_steering ? \
+              (hyundai_canfd_angle ? BUILD_SAFETY_CFG(hyundai_canfd_hda2_rx_checks, HYUNDAI_CANFD_HDA2_ALT_ANGLE_TX_MSGS) : \
+                                      BUILD_SAFETY_CFG(hyundai_canfd_hda2_rx_checks, HYUNDAI_CANFD_HDA2_ALT_STEERING_TX_MSGS)) : \
+              (hyundai_canfd_angle ? BUILD_SAFETY_CFG(hyundai_canfd_hda2_rx_checks, HYUNDAI_CANFD_HDA2_ANGLE_TX_MSGS) : \
+                                      BUILD_SAFETY_CFG(hyundai_canfd_hda2_rx_checks, HYUNDAI_CANFD_HDA2_TX_MSGS));
     } else if (!hyundai_camera_scc) {
-      ret = hyundai_canfd_alt_buttons ? BUILD_SAFETY_CFG(hyundai_canfd_radar_scc_alt_buttons_rx_checks, HYUNDAI_CANFD_HDA1_TX_MSGS) : \
-                                        BUILD_SAFETY_CFG(hyundai_canfd_radar_scc_rx_checks, HYUNDAI_CANFD_HDA1_TX_MSGS);
+      ret = hyundai_canfd_alt_buttons ? \
+              (hyundai_canfd_angle ? BUILD_SAFETY_CFG(hyundai_canfd_radar_scc_alt_buttons_rx_checks, HYUNDAI_CANFD_HDA1_ANGLE_TX_MSGS) : \
+                                      BUILD_SAFETY_CFG(hyundai_canfd_radar_scc_alt_buttons_rx_checks, HYUNDAI_CANFD_HDA1_TX_MSGS)) : \
+              (hyundai_canfd_angle ? BUILD_SAFETY_CFG(hyundai_canfd_radar_scc_rx_checks, HYUNDAI_CANFD_HDA1_ANGLE_TX_MSGS) : \
+                                      BUILD_SAFETY_CFG(hyundai_canfd_radar_scc_rx_checks, HYUNDAI_CANFD_HDA1_TX_MSGS));
     } else {
-      ret = hyundai_canfd_alt_buttons ? BUILD_SAFETY_CFG(hyundai_canfd_alt_buttons_rx_checks, HYUNDAI_CANFD_HDA1_TX_MSGS) : \
-                                        BUILD_SAFETY_CFG(hyundai_canfd_rx_checks, HYUNDAI_CANFD_HDA1_TX_MSGS);
+      ret = hyundai_canfd_alt_buttons ? \
+              (hyundai_canfd_angle ? BUILD_SAFETY_CFG(hyundai_canfd_alt_buttons_rx_checks, HYUNDAI_CANFD_HDA1_ANGLE_TX_MSGS) : \
+                                      BUILD_SAFETY_CFG(hyundai_canfd_alt_buttons_rx_checks, HYUNDAI_CANFD_HDA1_TX_MSGS)) : \
+              (hyundai_canfd_angle ? BUILD_SAFETY_CFG(hyundai_canfd_rx_checks, HYUNDAI_CANFD_HDA1_ANGLE_TX_MSGS) : \
+                                      BUILD_SAFETY_CFG(hyundai_canfd_rx_checks, HYUNDAI_CANFD_HDA1_TX_MSGS));
     }
   }
 

@@ -175,6 +175,36 @@ class TestHyundaiCanfdHDA2EV(TestHyundaiCanfdBase):
     self.safety.init_tests()
 
 
+class TestHyundaiCanfdHDA2EVAngle(TestHyundaiCanfdHDA2EV):
+  TX_MSGS = [[0x50, 0], [0xCB, 1], [0x1CF, 1], [0x2A4, 0]]
+  FWD_BLACKLISTED_ADDRS = {2: [0x50, 0xCB, 0x2A4]}
+
+  def setUp(self):
+    self.packer = CANPackerPanda("hyundai_canfd")
+    self.safety = libpanda_py.libpanda
+    self.safety.set_safety_hooks(Panda.SAFETY_HYUNDAI_CANFD, Panda.FLAG_HYUNDAI_CANFD_HDA2 |
+                                 Panda.FLAG_HYUNDAI_EV_GAS | Panda.FLAG_HYUNDAI_CANFD_ANGLE)
+    self.safety.init_tests()
+
+  def _angle_cmd_msg(self, angle, active, max_torque):
+    values = {
+      "LKAS_ANGLE_ACTIVE": 2 if active else 1,
+      "LKAS_ANGLE_CMD": -angle,
+      "LKAS_ANGLE_MAX_TORQUE": max_torque,
+    }
+    return self.packer.make_can_msg_panda("LFA_ALT", 1, values)
+
+  def test_angle_command_limits(self):
+    self.safety.set_controls_allowed(True)
+    self.assertTrue(self._tx(self._angle_cmd_msg(1.0, True, 200)))
+    self.safety.set_desired_angle_last(0)
+    self.assertFalse(self._tx(self._angle_cmd_msg(2.0, True, 200)))
+    self.safety.set_desired_angle_last(0)
+    self.assertFalse(self._tx(self._angle_cmd_msg(1.0, True, 201)))
+    self.safety.set_controls_allowed(False)
+    self.assertFalse(self._tx(self._angle_cmd_msg(1.0, True, 25)))
+
+
 # TODO: Handle ICE and HEV configurations once we see cars that use the new messages
 class TestHyundaiCanfdHDA2EVAltSteering(TestHyundaiCanfdBase):
 
