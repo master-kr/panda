@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+      - codex-lfa-alt-test
   pull_request:
 
 concurrency:
