@@ -18,6 +18,19 @@ const SteeringLimits HYUNDAI_CANFD_STEERING_LIMITS = {
   .has_steer_req_tolerance = true,
 };
 
+const SteeringLimits HYUNDAI_CANFD_ANGLE_LIMITS = {
+  .max_steer = 1750,
+  .angle_deg_to_can = 10,
+  .angle_rate_up_lookup = {
+    {0., 9., 16., 25.},
+    {1.8, 1.6, 1.3, 0.8}
+  },
+  .angle_rate_down_lookup = {
+    {0., 9., 16., 25.},
+    {2.4, 2.0, 1.6, 1.0}
+  },
+};
+
 const CanMsg HYUNDAI_CANFD_HDA2_TX_MSGS[] = {
   {0x50, 0, 16},  // LKAS
   {0x1CF, 1, 8},  // CRUISE_BUTTON
@@ -48,6 +61,7 @@ const CanMsg HYUNDAI_CANFD_HDA2_LONG_TX_MSGS[] = {
 
 const CanMsg HYUNDAI_CANFD_HDA1_TX_MSGS[] = {
   {0x12A, 0, 16}, // LFA
+  {0xCB, 0, 24},  // LFA_ALT angle command
   {0x1A0, 0, 32}, // CRUISE_INFO
   {0x1CF, 2, 8},  // CRUISE_BUTTON
   {0x1E0, 0, 16}, // LFAHDA_CLUSTER
@@ -129,8 +143,10 @@ RxCheck hyundai_canfd_hda2_long_rx_checks[] = {
 
 const int HYUNDAI_PARAM_CANFD_ALT_BUTTONS = 32;
 const int HYUNDAI_PARAM_CANFD_HDA2_ALT_STEERING = 128;
+const int HYUNDAI_PARAM_CANFD_ANGLE = 2048;
 bool hyundai_canfd_alt_buttons = false;
 bool hyundai_canfd_hda2_alt_steering = false;
+bool hyundai_canfd_angle = false;
 
 
 int hyundai_canfd_hda2_get_lkas_addr(void) {
@@ -202,6 +218,12 @@ static void hyundai_canfd_rx_hook(CANPacket_t *to_push) {
       uint32_t front_left_speed = GET_BYTES(to_push, 8, 2);
       uint32_t rear_right_speed = GET_BYTES(to_push, 14, 2);
       vehicle_moving = (front_left_speed > HYUNDAI_STANDSTILL_THRSLD) || (rear_right_speed > HYUNDAI_STANDSTILL_THRSLD);
+      UPDATE_VEHICLE_SPEED(((front_left_speed + rear_right_speed) / 2.0) * 0.03125 / 3.6);
+    }
+
+    if ((addr == 0xea) && hyundai_canfd_angle) {
+      int angle_meas_new = to_signed(GET_BYTE(to_push, 16) | (GET_BYTE(to_push, 17) << 8), 16);
+      update_sample(&angle_meas, angle_meas_new);
     }
   }
 
@@ -238,6 +260,18 @@ static bool hyundai_canfd_tx_hook(CANPacket_t *to_send) {
     bool steer_req = GET_BIT(to_send, 52U) != 0U;
 
     if (steer_torque_cmd_checks(desired_torque, steer_req, HYUNDAI_CANFD_STEERING_LIMITS)) {
+      tx = false;
+    }
+  }
+
+  if ((addr == 0xCB) && hyundai_canfd_angle) {
+    int desired_angle = to_signed(GET_BYTE(to_send, 4) | ((GET_BYTE(to_send, 5) & 0x3FU) << 8), 14);
+    bool steer_control_enabled = ((GET_BYTE(to_send, 3) >> 4) & 0x3U) == 2U;
+    int max_torque = GET_BYTE(to_send, 6);
+    bool violation = steer_angle_cmd_checks(desired_angle, steer_control_enabled, HYUNDAI_CANFD_ANGLE_LIMITS);
+    violation |= max_torque > 200;
+    violation |= !steer_control_enabled && (max_torque != 0);
+    if (violation) {
       tx = false;
     }
   }
@@ -296,7 +330,7 @@ static int hyundai_canfd_fwd_hook(int bus_num, int addr) {
     // LKAS for HDA2, LFA for HDA1
     int hda2_lfa_block_addr = hyundai_canfd_hda2_alt_steering ? 0x362 : 0x2a4;
     bool is_lkas_msg = ((addr == hyundai_canfd_hda2_get_lkas_addr()) || (addr == hda2_lfa_block_addr)) && hyundai_canfd_hda2;
-    bool is_lfa_msg = ((addr == 0x12a) && !hyundai_canfd_hda2);
+    bool is_lfa_msg = (((addr == 0x12a) || (hyundai_canfd_angle && (addr == 0xCB))) && !hyundai_canfd_hda2);
 
     // HUD icons
     bool is_lfahda_msg = ((addr == 0x1e0) && !hyundai_canfd_hda2);
@@ -319,6 +353,7 @@ static safety_config hyundai_canfd_init(uint16_t param) {
   gen_crc_lookup_table_16(0x1021, hyundai_canfd_crc_lut);
   hyundai_canfd_alt_buttons = GET_FLAG(param, HYUNDAI_PARAM_CANFD_ALT_BUTTONS);
   hyundai_canfd_hda2_alt_steering = GET_FLAG(param, HYUNDAI_PARAM_CANFD_HDA2_ALT_STEERING);
+  hyundai_canfd_angle = GET_FLAG(param, HYUNDAI_PARAM_CANFD_ANGLE);
 
   // no long for radar-SCC HDA1 yet
   if (!hyundai_canfd_hda2 && !hyundai_camera_scc) {
