@@ -49,6 +49,11 @@ jobs:
         run: ${{ env.RUN }} "python setup.py install"
       - name: Build panda + pedal images and bootstub
         run: ${{ env.RUN }} "scons -j4"
+      - name: Upload signed Panda firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: lfa-alt-panda-firmware
+          path: board/obj/*.signed
       - name: Build panda with SPI support
         run: ${{ env.RUN }} "ENABLE_SPI=1 scons -j4"
       - name: Build with UBSan
