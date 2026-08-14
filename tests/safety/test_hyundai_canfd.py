@@ -187,12 +187,13 @@ class TestHyundaiCanfdHDA2EVAngle(TestHyundaiCanfdHDA2EV):
     self.safety.init_tests()
 
   def _angle_cmd_msg(self, angle, active, max_torque):
-    values = {
-      "LKAS_ANGLE_ACTIVE": 2 if active else 1,
-      "LKAS_ANGLE_CMD": -angle,
-      "LKAS_ANGLE_MAX_TORQUE": max_torque,
-    }
-    return self.packer.make_can_msg_panda("LFA_ALT", 1, values)
+    dat = bytearray(24)
+    raw_angle = int(round(angle * 10)) & 0x3FFF
+    dat[3] = (2 if active else 1) << 4
+    dat[4] = raw_angle & 0xFF
+    dat[5] = (raw_angle >> 8) & 0x3F
+    dat[6] = max_torque
+    return common.make_msg(1, 0xCB, 24, dat)
 
   def test_angle_command_limits(self):
     self.safety.set_controls_allowed(True)
