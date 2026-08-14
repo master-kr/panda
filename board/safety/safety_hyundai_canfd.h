@@ -22,12 +22,12 @@ const SteeringLimits HYUNDAI_CANFD_ANGLE_LIMITS = {
   .max_steer = 1750,
   .angle_deg_to_can = 10,
   .angle_rate_up_lookup = {
-    {0., 9., 16., 25.},
-    {1.8, 1.6, 1.3, 0.8}
+    {0., 16., 25.},
+    {1.8, 1.6, 0.8}
   },
   .angle_rate_down_lookup = {
-    {0., 9., 16., 25.},
-    {2.4, 2.0, 1.6, 1.0}
+    {0., 16., 25.},
+    {2.4, 2.0, 1.0}
   },
 };
 
